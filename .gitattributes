@@ -1,0 +1,6 @@
+# Keep LF everywhere (bash scripts break with CRLF); cmd.exe batch files use CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.exe binary
+*.gz binary

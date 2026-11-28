@@ -1,0 +1,68 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/winbox-common",
+    "crates/winbox-text",
+    "crates/winbox-proc",
+    "crates/winbox-fs",
+    "crates/winbox-net",
+    "crates/winbox-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+crossterm = "0.29.0"
+dirs = "7.0.0"
+fastrand = "2.5.0"
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+glob = "0.3.4"
+memchr = "2.8.3"
+regex = "1.13.2"
+same-file = "1.0.6"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+similar = "2.7.0"
+tempfile = "3.27.0"
+unicode-width = "0.2.3"
+walkdir = "2.5.1"
+winreg = "0.56.0"
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_JobObjects",
+    "Win32_System_Memory",
+    "Win32_System_Performance",
+    "Win32_System_ProcessStatus",
+    "Win32_System_RestartManager",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+winbox-common = { path = "crates/winbox-common" }
+winbox-text = { path = "crates/winbox-text" }
+winbox-proc = { path = "crates/winbox-proc" }
+winbox-fs = { path = "crates/winbox-fs" }
+winbox-net = { path = "crates/winbox-net" }
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1
+panic = "abort"
+opt-level = 3

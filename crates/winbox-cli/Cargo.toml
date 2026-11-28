@@ -1,0 +1,26 @@
+[package]
+name = "winbox-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "winbox"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+winbox-common.workspace = true
+winbox-fs.workspace = true
+winbox-net.workspace = true
+winbox-proc.workspace = true
+winbox-text.workspace = true
+windows-sys.workspace = true
+winreg.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
