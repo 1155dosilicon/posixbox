@@ -1,5 +1,5 @@
 #!/bin/bash
-# Hidden sweep #2 (diff/patch/gzip/xxd/column/dos2unix/dd/timeout). Usage: hidden2.sh <winbox.exe>
+# Hidden sweep #2 (diff/patch/gzip/xxd/column/dos2unix/dd/timeout). Usage: hidden2.sh <posixbox.exe>
 W=$1; export MSYS_NO_PATHCONV=1
 R=$(mktemp -d); cd "$R" || exit 1
 n=0; f=0

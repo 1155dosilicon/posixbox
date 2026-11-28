@@ -375,6 +375,92 @@ dependencies = [
 ]
 
 [[package]]
+name = "posixbox-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "dirs",
+ "posixbox-common",
+ "posixbox-fs",
+ "posixbox-net",
+ "posixbox-proc",
+ "posixbox-text",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "windows-sys",
+ "winreg",
+]
+
+[[package]]
+name = "posixbox-common"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "glob",
+ "tempfile",
+ "windows-sys",
+]
+
+[[package]]
+name = "posixbox-fs"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "crossterm",
+ "fastrand",
+ "glob",
+ "posixbox-common",
+ "regex",
+ "tempfile",
+ "walkdir",
+ "windows-sys",
+]
+
+[[package]]
+name = "posixbox-net"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "flate2",
+ "glob",
+ "posixbox-common",
+ "same-file",
+ "tempfile",
+ "unicode-width",
+ "walkdir",
+ "windows-sys",
+]
+
+[[package]]
+name = "posixbox-proc"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "posixbox-common",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "windows-sys",
+ "winreg",
+]
+
+[[package]]
+name = "posixbox-text"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "memchr",
+ "posixbox-common",
+ "regex",
+ "similar",
+ "tempfile",
+ "unicode-width",
+]
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -706,92 +792,6 @@ name = "winapi-x86_64-pc-windows-gnu"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
-
-[[package]]
-name = "winbox-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "dirs",
- "serde",
- "serde_json",
- "tempfile",
- "winbox-common",
- "winbox-fs",
- "winbox-net",
- "winbox-proc",
- "winbox-text",
- "windows-sys",
- "winreg",
-]
-
-[[package]]
-name = "winbox-common"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "glob",
- "tempfile",
- "windows-sys",
-]
-
-[[package]]
-name = "winbox-fs"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "crossterm",
- "fastrand",
- "glob",
- "regex",
- "tempfile",
- "walkdir",
- "winbox-common",
- "windows-sys",
-]
-
-[[package]]
-name = "winbox-net"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "flate2",
- "glob",
- "same-file",
- "tempfile",
- "unicode-width",
- "walkdir",
- "winbox-common",
- "windows-sys",
-]
-
-[[package]]
-name = "winbox-proc"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "regex",
- "serde",
- "serde_json",
- "tempfile",
- "winbox-common",
- "windows-sys",
- "winreg",
-]
-
-[[package]]
-name = "winbox-text"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "memchr",
- "regex",
- "similar",
- "tempfile",
- "unicode-width",
- "winbox-common",
-]
 
 [[package]]
 name = "windows-link"

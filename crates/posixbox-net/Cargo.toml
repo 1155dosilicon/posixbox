@@ -1,0 +1,18 @@
+[package]
+name = "posixbox-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+flate2.workspace = true
+glob.workspace = true
+same-file.workspace = true
+unicode-width.workspace = true
+walkdir.workspace = true
+posixbox-common.workspace = true
+windows-sys.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

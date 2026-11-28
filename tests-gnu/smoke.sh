@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke tests for winbox commands without a GNU reference. Usage: smoke.sh <winbox.exe>
+# Smoke tests for posixbox commands without a GNU reference. Usage: smoke.sh <posixbox.exe>
 W=$1; export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 D=$(mktemp -d); cd "$D" || exit 1
 mkdir -p tr/sub/deep tr/.hid; echo hi > tr/a.txt; echo yo > tr/sub/b.log; echo z > tr/sub/deep/c.txt; echo h > tr/.hid/h.txt

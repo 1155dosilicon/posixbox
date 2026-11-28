@@ -1,0 +1,18 @@
+[package]
+name = "posixbox-fs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+crossterm.workspace = true
+fastrand.workspace = true
+glob.workspace = true
+regex.workspace = true
+walkdir.workspace = true
+posixbox-common.workspace = true
+windows-sys.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

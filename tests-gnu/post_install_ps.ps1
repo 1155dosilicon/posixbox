@@ -9,14 +9,14 @@ foreach ($c in 'sed','awk','uname','free','lsof','ss','ip','gzip','rsync','tree'
 
 "--- execucao"
 uname -a
-'hello world' | sed 's/world/winbox/'
+'hello world' | sed 's/world/posixbox/'
 'a 1','b 2' | awk '{s+=$2} END {print "soma", s}'
 free -h | Select-Object -First 2
 lscpu | Select-Object -First 2
 which notepad
 
 "--- comandos do Windows intactos"
-tree /A D:\winbox\crates | Select-Object -Skip 2 -First 2
+tree /A (Join-Path $PSScriptRoot '..\crates') | Select-Object -Skip 2 -First 2
 timeout /t 0 /nobreak > $null; "timeout DOS rc=$LASTEXITCODE"
 "ps alias -> " + (Get-Alias ps).Definition
 "diff alias -> " + (Get-Alias diff).Definition

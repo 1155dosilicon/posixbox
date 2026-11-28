@@ -1,12 +1,12 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/winbox-common",
-    "crates/winbox-text",
-    "crates/winbox-proc",
-    "crates/winbox-fs",
-    "crates/winbox-net",
-    "crates/winbox-cli",
+    "crates/posixbox-common",
+    "crates/posixbox-text",
+    "crates/posixbox-proc",
+    "crates/posixbox-fs",
+    "crates/posixbox-net",
+    "crates/posixbox-cli",
 ]
 
 [workspace.package]
@@ -54,11 +54,11 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
-winbox-common = { path = "crates/winbox-common" }
-winbox-text = { path = "crates/winbox-text" }
-winbox-proc = { path = "crates/winbox-proc" }
-winbox-fs = { path = "crates/winbox-fs" }
-winbox-net = { path = "crates/winbox-net" }
+posixbox-common = { path = "crates/posixbox-common" }
+posixbox-text = { path = "crates/posixbox-text" }
+posixbox-proc = { path = "crates/posixbox-proc" }
+posixbox-fs = { path = "crates/posixbox-fs" }
+posixbox-net = { path = "crates/posixbox-net" }
 
 [profile.release]
 lto = "thin"

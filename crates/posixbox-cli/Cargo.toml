@@ -1,0 +1,26 @@
+[package]
+name = "posixbox-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "posixbox"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+posixbox-common.workspace = true
+posixbox-fs.workspace = true
+posixbox-net.workspace = true
+posixbox-proc.workspace = true
+posixbox-text.workspace = true
+windows-sys.workspace = true
+winreg.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

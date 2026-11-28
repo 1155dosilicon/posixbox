@@ -1,5 +1,5 @@
 #!/bin/bash
-# Differential tests: winbox vs GNU (Git Bash). Usage: difftest.sh <winbox.exe>
+# Differential tests: posixbox vs GNU (Git Bash). Usage: difftest.sh <posixbox.exe>
 W=$1; export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 D=$(mktemp -d); mkdir -p "$D/fx"; cd "$D/fx" || exit 1
 printf 'alpha 1 x\nbeta 2 y\ngamma 3 z\ndelta 4 w\nalpha 5 v\n' > a.txt
