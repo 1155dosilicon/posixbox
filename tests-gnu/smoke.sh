@@ -98,3 +98,10 @@ mkdir -p hl; ln "$W" hl/uname.exe 2>/dev/null || cp "$W" hl/uname.exe; ln "$W" h
 c argv0-uname 0 'x86_64|Windows' ./hl/uname.exe -a
 c argv0-sed  0 '^b$'            bash -c "echo a | ./hl/sed.exe s/a/b/"
 echo "PASS=$pass FAIL=$fail  (dir $D)"
+
+# Exit non-zero on failures (for CI); keep the temp dir only when something failed.
+if [ "$fail" -eq 0 ]; then
+  case "$D" in /tmp/*|*/Temp/*) rm -rf -- "$D" ;; esac
+  exit 0
+fi
+exit 1

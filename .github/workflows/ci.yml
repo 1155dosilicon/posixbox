@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Windows x86_64
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Unit and E2E tests
+        run: cargo test
+
+      - name: Release build
+        run: cargo build --release
+
+      # The runner ships Git for Windows, so Git Bash provides the GNU reference tools.
+      - name: GNU harness self-check (GNU vs GNU)
+        shell: bash
+        run: bash tests-gnu/difftest.sh env
+
+      - name: GNU differential tests
+        shell: bash
+        run: bash tests-gnu/difftest.sh "$PWD/target/release/posixbox.exe"
+
+      - name: GNU differential tests (extra)
+        shell: bash
+        run: bash tests-gnu/hidden2.sh "$PWD/target/release/posixbox.exe"
+
+      - name: Smoke tests
+        shell: bash
+        run: bash tests-gnu/smoke.sh "$PWD/target/release/posixbox.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: posixbox-windows-x86_64
+          path: target/release/posixbox.exe
+          if-no-files-found: error

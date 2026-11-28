@@ -185,3 +185,10 @@ t sed-y-escape     "CMD sed 'N;y/\n/,/' ab"
 t sed-nofile-rc    "CMD sed p nofile.txt ab"
 t file-mz          "CMD file mz.bin"
 echo "PASS=$pass FAIL=$fail  (dir $D)"
+
+# Exit non-zero on failures (for CI); keep the temp dir only when something failed.
+if [ "$fail" -eq 0 ]; then
+  case "$D" in /tmp/*|*/Temp/*) rm -rf -- "$D" ;; esac
+  exit 0
+fi
+exit 1
