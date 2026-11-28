@@ -1238,3 +1238,44 @@ fn spawned_commands_follow_path_order_like_execvp() {
         );
     }
 }
+
+#[test]
+fn pgrep_pkill_full_match_real_command_lines_but_not_the_caller() {
+    let marker = format!("posixbox-e2e-marker-{}", std::process::id());
+    // A long-running child whose *arguments* (not its image name) carry the marker.
+    let mut child = Command::new("cmd")
+        .args(["/c", &format!("ping -n 30 127.0.0.1 >nul & rem {marker}")])
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+
+    let (code, out, _) = run_with_stdin(&["pgrep", "-af", &marker], b"");
+    assert_eq!(code, 0, "pgrep -f must see command-line arguments");
+    assert!(out.contains(&child.id().to_string()), "stdout: {out}");
+    assert!(
+        out.contains(&marker),
+        "pgrep -a must print the full command line: {out}"
+    );
+
+    // The calling shell's own command line contains the pattern: it must not match.
+    let shell_cmd = format!(
+        "{} pgrep -f {marker}-caller & rem {marker}-caller",
+        posixbox_bin()
+    );
+    let st = Command::new("cmd")
+        .args(["/c", &shell_cmd])
+        .output()
+        .unwrap();
+    // (cmd's exit code is the trailing `rem`'s, so check what pgrep printed.)
+    let printed = String::from_utf8_lossy(&st.stdout);
+    assert!(
+        printed.trim().is_empty(),
+        "pgrep -f matched its own parent shell: {printed}"
+    );
+
+    let (code, _, _) = run_with_stdin(&["pkill", "-f", &marker], b"");
+    assert_eq!(code, 0);
+    let status = child.wait().unwrap();
+    assert!(!status.success(), "child should have been terminated");
+}

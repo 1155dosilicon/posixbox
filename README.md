@@ -130,6 +130,52 @@ posixbox enable more         # recria o shim
 posixbox uninstall           # remove todos os shims e tira a pasta do PATH
 ```
 
+## Uso com agentes de IA
+
+Agentes de código (Claude Code, Codex, Gemini/Antigravity, Cursor…) foram treinados principalmente com comandos Linux. No Windows eles rodam no **PowerShell** ou no **Git Bash**, e o posixbox ajuda de forma diferente em cada um:
+
+| Ambiente do agente | O que o posixbox acrescenta |
+|---|---|
+| **PowerShell / cmd** | Quase tudo: `sed -i`, `awk`, `diff -u`, `patch`, `xxd`, `gzip`… passam a existir de verdade, e o agente não precisa traduzir para cmdlets. Combinado com o `Microsoft.Coreutils` (`grep`, `head`, `ls`…), cobre o vocabulário Linux típico. |
+| **Git Bash** | O Git já traz sed/awk/diff do GNU, mas **não enxerga o Windows**: `ps`/`kill` só veem processos do MSYS, e `lsof`, `ss`, `free`, `pgrep`, `pkill`, `lscpu`, `lsblk`, `ip` nem existem. O posixbox preenche esse buraco. |
+
+É aqui que ele tem uma vantagem que o **WSL não tem**: o WSL2 roda numa VM, o `ps` dele não vê os processos do Windows e a rede é separada. O posixbox opera direto sobre processos, portas, discos e ACLs do Windows. Para projetos que **rodam em Linux** (deploy, Docker, toolchains Linux), use WSL ou um container: o posixbox não é um shell nem um ambiente Linux.
+
+### Trecho para o `CLAUDE.md` / `AGENTS.md` / `GEMINI.md`
+
+O agente só usa o que sabe que existe. Cole isto no arquivo de instruções do projeto ou no global:
+
+````markdown
+## Ferramentas POSIX no Windows (posixbox)
+
+Esta máquina tem o posixbox instalado (no PATH). Use estes comandos para inspecionar
+o Windows real (processos, portas, memória, discos) em vez de improvisar com cmdlets:
+
+- Quem está usando uma porta: `lsof -i :3000` ou `ss -tlnp` (mostram PID e programa)
+- Processos pela linha de comando: `pgrep -af vite`; encerrar: `pkill -f vite`
+  (o pgrep/pkill do posixbox nunca casa com o próprio shell que o chamou)
+- Qual processo trava um arquivo: `lsof C:\caminho\arquivo`
+- Memória, CPU e discos: `free -h`, `lscpu`, `lsblk`; rede: `ip -br addr`, `ip route`
+- Limite de tempo para algo que pode travar: `posixbox timeout 120s <comando>`
+  (código 124 ao estourar; encerra a árvore de processos inteira)
+- Texto: `sed`, `awk`, `diff -u`, `patch`, `xxd`, `column -t` (iguais ao GNU)
+
+Cuidados:
+- Git Bash: `ps` e `kill` são os do MSYS e só veem processos do Git Bash. Para processos
+  do Windows use `posixbox ps aux` e `posixbox kill <PID>`.
+- PowerShell: `ps`, `kill` e `diff` são aliases de cmdlets. Use `posixbox ps aux`,
+  `posixbox kill <PID>`, `posixbox diff -u a b`.
+- cmd/PowerShell: `tree`, `timeout` e `more` são os do Windows. Use `posixbox tree -L 2`
+  e `posixbox timeout 60s <comando>`.
+- Windows PowerShell 5.1 perde aspas duplas dentro de argumentos de programas nativos
+  (ex.: `awk '{print "x"}'`). Ponha o programa num arquivo (`awk -f prog.awk`, `sed -f`)
+  ou use o PowerShell 7.3+.
+````
+
+### Diferença proposital em relação ao procps: `pgrep -f` / `pkill -f`
+
+Agentes executam cada comando dentro de um shell (`bash -c "... pkill -f vite ..."`), então a linha de comando **do próprio shell** contém o padrão. No Linux, o `pkill -f vite` do procps casaria com esse shell e o mataria junto, uma armadilha clássica. Com `-f`, o posixbox ignora os processos ancestrais de quem o chamou (shell, terminal, agente) e as cópias exatas da linha de comando deles. Essas cópias são os processos "stub" que o Git Bash cria para emular `fork`. Sem `-f`, casando só pelo nome (`pgrep bash`), o comportamento é o mesmo do procps.
+
 ## Testes
 
 ```powershell

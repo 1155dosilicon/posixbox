@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.1 (2026-11-28)
+
+- `pgrep -f`, `pkill -f`, `ps -o args` e a coluna COMMAND de `ps aux`/`ps -ef` agora usam a **linha de comando completa** do processo, lida com `NtQueryInformationProcess`, sem admin. Antes só existia o caminho do executável, então `pgrep -f http.server` não achava `python -m http.server`.
+- `pgrep -f` / `pkill -f` ignoram os processos ancestrais de quem os chamou e os stubs de fork do Git Bash. Sem isso, um `pkill -f PADRÃO` rodado por um shell ou agente de IA matava o próprio shell, porque a linha de comando dele contém o padrão.
+- README: seção "Uso com agentes de IA", com um trecho pronto para `CLAUDE.md` / `AGENTS.md`.
+
 ## v0.1.0 (2026-11-28)
 
 Primeira versão pública.

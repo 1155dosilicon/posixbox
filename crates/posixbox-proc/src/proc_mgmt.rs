@@ -17,7 +17,8 @@ pub struct ProcEntry {
     pub threads: u32,
     pub user: String,
     pub name: String,
-    pub exe_path: String,
+    /// Full command line (falls back to the image path when it cannot be read).
+    pub cmdline: String,
     pub rss_bytes: u64,
     pub vsz_bytes: u64,
     pub cpu_secs: f64,
@@ -127,6 +128,86 @@ fn format_start_time(creation_100ns: u64, now_100ns: u64, local_offset_secs: i64
     }
 }
 
+/// PIDs of `pid`'s parent, grandparent, ... Windows reuses PIDs and keeps the
+/// parent PID of exited parents, so a link is only followed when the parent was
+/// created no later than the child (otherwise the PID belongs to an unrelated,
+/// newer process).
+fn ancestor_pids(procs: &[ProcEntry], pid: u32) -> HashSet<u32> {
+    let by_pid: std::collections::HashMap<u32, &ProcEntry> =
+        procs.iter().map(|p| (p.pid, p)).collect();
+    let mut out = HashSet::new();
+    let mut cur = match by_pid.get(&pid) {
+        Some(p) => *p,
+        None => return out,
+    };
+    while cur.ppid != 0 && cur.ppid != cur.pid {
+        let Some(parent) = by_pid.get(&cur.ppid).copied() else {
+            break;
+        };
+        if parent.creation_100ns != 0
+            && cur.creation_100ns != 0
+            && parent.creation_100ns > cur.creation_100ns
+        {
+            break; // PID reused by a newer process: not really our parent
+        }
+        if parent.pid == pid || !out.insert(parent.pid) {
+            break; // cycle guard
+        }
+        cur = parent;
+    }
+    out
+}
+
+/// Full command line of another process via `NtQueryInformationProcess`
+/// (`ProcessCommandLineInformation`, Windows 8.1+). Works with a
+/// `PROCESS_QUERY_LIMITED_INFORMATION` handle, so no admin rights are needed for
+/// the user's own processes. Returns `None` for protected/system processes.
+///
+/// # Safety
+/// `h` must be a valid process handle opened with at least
+/// `PROCESS_QUERY_LIMITED_INFORMATION` access.
+unsafe fn query_process_cmdline(h: windows_sys::Win32::Foundation::HANDLE) -> Option<String> {
+    use windows_sys::Wdk::System::Threading::{
+        NtQueryInformationProcess, ProcessCommandLineInformation,
+    };
+    use windows_sys::Win32::Foundation::UNICODE_STRING;
+
+    // The result is a UNICODE_STRING header followed by the UTF-16 text, with
+    // `Buffer` pointing into the same allocation. Use u64 storage for alignment.
+    let mut storage: Vec<u64> = vec![0; 512];
+    for _ in 0..2 {
+        let bytes = (storage.len() * 8) as u32;
+        let mut needed: u32 = 0;
+        let status = NtQueryInformationProcess(
+            h,
+            ProcessCommandLineInformation,
+            storage.as_mut_ptr().cast(),
+            bytes,
+            &mut needed,
+        );
+        if status >= 0 {
+            let us = &*(storage.as_ptr() as *const UNICODE_STRING);
+            if us.Buffer.is_null() || us.Length == 0 {
+                return None;
+            }
+            let units = std::slice::from_raw_parts(us.Buffer, (us.Length / 2) as usize);
+            let text = String::from_utf16_lossy(units);
+            let text = text.trim();
+            return if text.is_empty() {
+                None
+            } else {
+                Some(text.to_string())
+            };
+        }
+        // STATUS_INFO_LENGTH_MISMATCH / BUFFER_TOO_SMALL: retry once with the size asked for.
+        if needed as usize <= storage.len() * 8 {
+            return None;
+        }
+        storage = vec![0; (needed as usize).div_ceil(8)];
+    }
+    None
+}
+
 unsafe fn query_process_user(h: windows_sys::Win32::Foundation::HANDLE) -> String {
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::Security::{
@@ -230,6 +311,7 @@ pub fn enumerate_processes() -> Result<Vec<ProcEntry>> {
                 let name = String::from_utf16_lossy(&pe.szExeFile[..nul]);
 
                 let mut exe_path = name.clone();
+                let mut cmdline: Option<String> = None;
                 let mut user = "?".to_string();
                 let mut rss_bytes = 0u64;
                 let mut vsz_bytes = 0u64;
@@ -246,6 +328,7 @@ pub fn enumerate_processes() -> Result<Vec<ProcEntry>> {
                         if QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0 {
                             exe_path = String::from_utf16_lossy(&buf[..len as usize]);
                         }
+                        cmdline = query_process_cmdline(h);
 
                         let mut pmc: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
                         pmc.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
@@ -299,7 +382,7 @@ pub fn enumerate_processes() -> Result<Vec<ProcEntry>> {
                     threads: pe.cntThreads,
                     user,
                     name,
-                    exe_path,
+                    cmdline: cmdline.unwrap_or(exe_path),
                     rss_bytes,
                     vsz_bytes,
                     cpu_secs,
@@ -446,7 +529,7 @@ fn ps_custom_cell(key: &str, p: &ProcEntry) -> String {
         "tty" | "tt" => "?".to_string(),
         "stat" | "state" | "s" => p.stat.clone(),
         "comm" => p.name.clone(),
-        "args" | "cmd" | "command" => p.exe_path.clone(),
+        "args" | "cmd" | "command" => p.cmdline.clone(),
         _ => "-".to_string(),
     }
 }
@@ -538,7 +621,7 @@ fn format_ps_aux(procs: &[ProcEntry], no_headers: bool) -> String {
                 p.stat.clone(),
                 p.start_str.clone(),
                 format_cpu_time_bsd(p.cpu_secs),
-                p.exe_path.clone(),
+                p.cmdline.clone(),
             ]
         })
         .collect();
@@ -599,7 +682,7 @@ fn format_ps_ef(procs: &[ProcEntry], no_headers: bool) -> String {
                 p.start_str.clone(),
                 "?".to_string(),
                 format_cpu_time(p.cpu_secs),
-                p.exe_path.clone(),
+                p.cmdline.clone(),
             ]
         })
         .collect();
@@ -801,11 +884,30 @@ fn match_processes(opts: &MatchOpts) -> Result<Vec<ProcEntry>> {
         .with_context(|| format!("invalid pattern '{}'", opts.pattern))?;
 
     let self_pid = std::process::id();
-    let mut matched: Vec<ProcEntry> = enumerate_processes()?
+    let all = enumerate_processes()?;
+    // Never match our own ancestors (the shell that ran us, its parent, ...).
+    // Shells and AI agents run `bash -c "... pkill -f PATTERN ..."`, so the parent
+    // shell's command line always contains PATTERN; procps would kill that shell.
+    // Only needed for -f: matching by name never hits the pattern by accident.
+    let ancestors = if opts.full {
+        ancestor_pids(&all, self_pid)
+    } else {
+        HashSet::new()
+    };
+    // Git Bash/MSYS emulates fork+exec by keeping stub processes that carry the
+    // *parent shell's* command line (subshells, pipeline members, `(cmd &)`).
+    // They are part of the caller's own command, so skip exact copies too.
+    let ancestor_cmdlines: HashSet<String> = all
+        .iter()
+        .filter(|p| ancestors.contains(&p.pid))
+        .map(|p| p.cmdline.clone())
+        .collect();
+    let mut matched: Vec<ProcEntry> = all
         .into_iter()
-        .filter(|p| p.pid != self_pid && p.pid != 0)
+        .filter(|p| p.pid != self_pid && p.pid != 0 && !ancestors.contains(&p.pid))
+        .filter(|p| !ancestor_cmdlines.contains(&p.cmdline))
         .filter(|p| {
-            let hay = if opts.full { &p.exe_path } else { &p.name };
+            let hay = if opts.full { &p.cmdline } else { &p.name };
             let hit = re.is_match(hay);
             if opts.invert {
                 !hit
@@ -910,7 +1012,7 @@ pub fn run_pgrep(args: &[String]) -> AppResult {
             .iter()
             .map(|p| {
                 if list_full {
-                    format!("{} {}", p.pid, p.exe_path)
+                    format!("{} {}", p.pid, p.cmdline)
                 } else if list_name {
                     format!("{} {}", p.pid, p.name)
                 } else {
@@ -1430,7 +1532,7 @@ mod tests {
                 threads: 100,
                 user: "?".into(),
                 name: "System".into(),
-                exe_path: "System".into(),
+                cmdline: "System".into(),
                 rss_bytes: 144 * 1024,
                 vsz_bytes: 2048 * 1024,
                 cpu_secs: 65.0,
@@ -1446,7 +1548,7 @@ mod tests {
                 threads: 4,
                 user: "alice".into(),
                 name: "posixbox.exe".into(),
-                exe_path: "D:\\posixbox\\posixbox.exe".into(),
+                cmdline: "D:\\posixbox\\posixbox.exe".into(),
                 rss_bytes: 45120 * 1024,
                 vsz_bytes: 120000 * 1024,
                 cpu_secs: 3661.0,
@@ -1491,5 +1593,46 @@ mod tests {
             vec!["UID", "PID", "PPID", "C", "STIME", "TTY", "TIME", "CMD"]
         );
         assert!(ef_lines[2].contains("14:05 ?   01:01:01 D:\\posixbox\\posixbox.exe"));
+    }
+
+    fn proc(pid: u32, ppid: u32, created: u64) -> ProcEntry {
+        ProcEntry {
+            pid,
+            ppid,
+            threads: 1,
+            user: "?".into(),
+            name: format!("p{pid}.exe"),
+            cmdline: format!("p{pid}.exe"),
+            rss_bytes: 0,
+            vsz_bytes: 0,
+            cpu_secs: 0.0,
+            cpu_pct: 0.0,
+            mem_pct: 0.0,
+            stat: "S".into(),
+            start_str: "?".into(),
+            creation_100ns: created,
+        }
+    }
+
+    #[test]
+    fn ancestor_chain_stops_at_reused_pids_and_cycles() {
+        // 10 -> 20 -> 30 (self). 10's parent PID 5 now belongs to a process created
+        // *after* 10, so it is a reused PID and must not be treated as an ancestor.
+        let procs = vec![
+            proc(5, 0, 900),
+            proc(10, 5, 100),
+            proc(20, 10, 200),
+            proc(30, 20, 300),
+            proc(40, 30, 400), // a child of self: never an ancestor
+        ];
+        let a = ancestor_pids(&procs, 30);
+        assert_eq!(a, HashSet::from([20, 10]));
+
+        // A parent-PID cycle (possible with PID reuse) terminates.
+        let cyc = vec![proc(1, 2, 0), proc(2, 1, 0)];
+        assert_eq!(ancestor_pids(&cyc, 1), HashSet::from([2]));
+
+        // Unknown self PID -> no ancestors.
+        assert!(ancestor_pids(&procs, 999).is_empty());
     }
 }
