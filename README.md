@@ -1,8 +1,19 @@
 # posixbox
 
+[![CI](https://github.com/1155dosilicon/posixbox/actions/workflows/ci.yml/badge.svg)](https://github.com/1155dosilicon/posixbox/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/1155dosilicon/posixbox)](https://github.com/1155dosilicon/posixbox/releases/latest)
+
 Suíte nativa em **Rust (Windows x86_64)** no formato de binário único *multi-call* (`posixbox.exe`) com **41 ferramentas Linux/POSIX** que não existem no Windows nem no **Microsoft Coreutils for Windows** (`Microsoft.Coreutils`).
 
-O comportamento é validado byte a byte contra as ferramentas GNU (veja [Testes de compatibilidade GNU](#testes-de-compatibilidade-gnu)).
+O comportamento é validado byte a byte contra as ferramentas GNU a cada commit (veja [Testes de compatibilidade GNU](#testes-de-compatibilidade-gnu)).
+
+**Instalação rápida** (PowerShell, sem admin):
+
+```powershell
+irm https://raw.githubusercontent.com/1155dosilicon/posixbox/main/install.ps1 | iex
+```
+
+Depois abra um terminal novo e use `sed`, `awk`, `uname -a`, `free -h`, `lsof`… Para desinstalar: `posixbox uninstall`.
 
 ## Comandos incluídos (41)
 
@@ -24,10 +35,11 @@ O comportamento é validado byte a byte contra as ferramentas GNU (veja [Testes 
 - **Aliases do PowerShell (`diff`, `ps`, `kill`):** esses comandos não existem no System32, então funcionam direto no `cmd.exe`. No PowerShell os aliases padrão (`Compare-Object`, `Get-Process`, `Stop-Process`) continuam valendo, a menos que você ative a integração opcional (veja abaixo).
 - **PowerShell 5.1:** quando o console está em UTF-8, o PowerShell 5.1 injeta um BOM no stdin de qualquer programa nativo que recebe um pipe. As ferramentas de texto (`sed`, `awk`, `column`, `rev`, `less`, `diff -`, `patch`) descartam esse BOM. As ferramentas binárias (`xxd`, `gzip`, `dd`…) preservam os bytes exatamente.
 - **Mensagens de erro POSIX:** erros de E/S usam o texto POSIX (`No such file or directory`, `Permission denied`…), qualquer que seja o idioma do Windows, para que scripts possam fazer `grep` nelas.
+- **Execução de comandos como no `execvp`:** `timeout`, `time`, `watch -x` e o `system()`/pipes do `awk` procuram o programa **na ordem do PATH**. Sozinho, o `CreateProcess` do Windows consulta o System32 antes do PATH, e `timeout 5 find` cairia no `find.exe` do DOS, ou `timeout 5 bash` no lançador do WSL, mesmo com outra versão antes no PATH.
 
 ## Compilar
 
-Requer Rust (edition 2021, testado com Rust 1.100 e target `x86_64-pc-windows-gnu`) no Windows x86_64.
+Requer Rust stable no Windows x86_64. É testado com os targets `x86_64-pc-windows-msvc` (CI e releases, com CRT estático) e `x86_64-pc-windows-gnu`.
 
 ```powershell
 cargo build --release
@@ -41,6 +53,16 @@ Para usar sem instalar nada: `.\target\release\posixbox.exe <comando> [args]`, p
 ## Instalação
 
 A instalação é **por usuário, não precisa de admin e é totalmente reversível**.
+
+**Versão pronta (recomendado).** O script baixa o `posixbox.exe` da [última release](https://github.com/1155dosilicon/posixbox/releases/latest), confere o SHA-256 e roda o `posixbox install`:
+
+```powershell
+irm https://raw.githubusercontent.com/1155dosilicon/posixbox/main/install.ps1 | iex
+```
+
+Se preferir fazer à mão: baixe o `posixbox.exe` da release, confira o hash com o `posixbox.exe.sha256` e rode `.\posixbox.exe install`.
+
+**A partir do código-fonte:**
 
 ```powershell
 # 1. (opcional) Auditar colisões antes de instalar
@@ -123,14 +145,16 @@ Os testes não tocam no PATH real. O teste de registro usa uma chave temporária
 A pasta [`tests-gnu/`](tests-gnu/README.md) compara o posixbox com as **ferramentas GNU reais** que vêm com o Git for Windows. Rode no **Git Bash**, depois do build release, sempre com **caminho absoluto**:
 
 ```bash
-bash tests-gnu/difftest.sh "$PWD/target/release/posixbox.exe"   # esperado: PASS=151 FAIL=0
-bash tests-gnu/hidden2.sh  "$PWD/target/release/posixbox.exe"   # esperado: DIFF=3 (diferenças conhecidas)
+bash tests-gnu/difftest.sh "$PWD/target/release/posixbox.exe"   # esperado: PASS=162 FAIL=0
+bash tests-gnu/hidden2.sh  "$PWD/target/release/posixbox.exe"   # esperado: DIFF=0 KNOWN=2
 bash tests-gnu/smoke.sh    "$PWD/target/release/posixbox.exe"   # esperado: PASS=79 FAIL=0
 ```
 
+Todos saem com código ≠ 0 se algo falhar, e o CI roda os três a cada push.
+
 | Script | Cobre |
 |---|---|
-| `difftest.sh` | 151 casos diferenciais: sed, awk, diff, patch, column, xxd, gzip, dd, timeout. Cada lado (GNU e posixbox) roda numa cópia isolada das fixtures. |
+| `difftest.sh` | 162 casos diferenciais: sed, awk, diff (incluindo `-y`), patch, column, xxd, gzip, dd, timeout. Cada lado (GNU e posixbox) roda numa cópia isolada das fixtures. |
 | `hidden2.sh` | 53 casos extras: `diff -r/-c/-N`, `patch -p1/-R/-b/-o`, `gzip -r/-l/-t`, `xxd -s/-o`, column, dd, timeout. |
 | `smoke.sh` | 79 checagens de comandos sem referência GNU: ps, lsof, lsblk, free, `chmod`→ACL, ss, ip, nc, rsync, tree, fallback DOS e multi-call via hard link. |
 
@@ -140,8 +164,8 @@ Depois de instalar, os scripts `tests-gnu/post_install_ps.ps1` e `tests-gnu/post
 
 ## Limitações conhecidas
 
-- `diff -y` / `--side-by-side` não está implementado.
-- `awk` imprime `inf` (POSIX/mawk) onde o gawk imprime `+inf`, e conta `length()` em caracteres UTF-8 (o gawk em locale C conta bytes). Literais como `017` são decimais (POSIX), não octais (extensão do gawk).
+- O texto é tratado como UTF-8. O `diff -y` corta as colunas por caractere e o `awk` conta `length()` em caracteres. O GNU em locale C conta bytes e pode cortar um caractere acentuado ao meio.
+- O `awk` imprime `inf` (POSIX/mawk) onde o gawk imprime `+inf`. Literais como `017` são decimais (POSIX), não octais (extensão do gawk).
 - `sed` não implementa o comando `e` (executar comando) do GNU.
 - No Windows não existem sinais POSIX. Com `TERM` ou `INT`, o `kill` envia `WM_CLOSE` às janelas do processo e espera 500 ms antes de forçar com `TerminateProcess`. Processos de console sem janela são encerrados direto. O `timeout -k` não tem efeito, porque o encerramento do Job Object já é imediato.
 - `ps`, `free`, `lsblk` etc. mostram o que as APIs do Windows expõem sem admin. Para processos protegidos, alguns campos aparecem como `0` ou `?`.

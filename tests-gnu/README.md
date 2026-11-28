@@ -2,12 +2,12 @@
 
 Estes scripts comparam o `posixbox` com as **ferramentas GNU reais** que vêm com o Git for Windows (`/usr/bin` no Git Bash). Eles complementam o `cargo test`: verificam o comportamento byte a byte contra a implementação de referência, não só contra expectativas escritas à mão.
 
-Compile antes com `cargo build --release`. Depois rode no **Git Bash**, sempre passando o caminho **absoluto** do exe, porque os scripts mudam para diretórios temporários:
+Todos saem com código ≠ 0 se algo falhar; o CI (`.github/workflows/ci.yml`) roda os três a cada push. Compile antes com `cargo build --release`. Depois rode no **Git Bash**, sempre passando o caminho **absoluto** do exe, porque os scripts mudam para diretórios temporários:
 
 | Script | O que faz | Resultado esperado |
 |---|---|---|
-| `difftest.sh` | 151 casos diferenciais (sed, awk, diff, patch, column, xxd, gzip, dd, timeout…). Cada lado roda numa cópia isolada das fixtures. | `PASS=151 FAIL=0` |
-| `hidden2.sh` | 53 casos diferenciais extras (diff -r/-c, patch -p1/-R/-b, gzip -r/-l, xxd -s/-o, column, dd, timeout). | `DIFF=3` (diferenças conhecidas, ver abaixo) |
+| `difftest.sh` | 162 casos diferenciais (sed, awk, diff incluindo `-y`, patch, column, xxd, gzip, dd, timeout…). Cada lado roda numa cópia isolada das fixtures. | `PASS=162 FAIL=0` |
+| `hidden2.sh` | 53 casos diferenciais extras (diff -r/-c, patch -p1/-R/-b, gzip -r/-l, xxd -s/-o, column, dd, timeout). | `DIFF=0 KNOWN=2` (diferenças conhecidas, ver abaixo) |
 | `smoke.sh` | 79 checagens de comandos sem referência GNU (ps, lsof, lsblk, free, chmod→ACL, ss, ip, nc, rsync, tree, fallback DOS, multi-call via hard link). | `PASS=79 FAIL=0` |
 
 ```bash
@@ -20,7 +20,6 @@ bash tests-gnu/smoke.sh    "$PWD/target/release/posixbox.exe"
 
 ## Diferenças aceitas no `hidden2.sh`
 
-- `diff -y` (lado a lado): não implementado.
 - `gunzip -c inexistente`: o GNU imprime `gzip:` porque o gunzip dele é um script que chama o gzip. O posixbox imprime `gunzip:`.
 - `timeout -s KILL`: o código de saída é igual (137). A única diferença é o aviso `Killed` que o próprio bash imprime.
 

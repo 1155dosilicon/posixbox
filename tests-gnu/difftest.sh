@@ -11,6 +11,7 @@ echo '{print $1}' > p.awk
 mkdir -p d1/s d2/s; printf 'a\nb\n' > d1/f; printf 'a\nc\n' > d2/f; echo same > d1/s/g; echo same > d2/s/g; echo only > d1/o
 printf '1\n2\n3\n4\n5\n6\n7\n8\n' > n1; printf '1\n2\nX\n4\n5\n6\n7\nY\n' > n2; printf 'a\n' > e1; printf 'a' > e2; printf 'x\n' > f1
 printf 'k1 v1\nk2 v2\nk1 v3\n' > kv; printf 'x\ny\nz\n' > l3; printf 'a\nb\n' > ab; printf 'MZ\x90\x00' > mz.bin
+printf 'a\nB\nc\nd\ne\n' > sr; printf 'a\nb\nc\nd\n' > sl; printf 'x\ty\nlonglonglonglonglonglonglonglong line here\n' > st1; printf 'x\ty\nshort\n' > st2
 pass=0; fail=0
 # t NAME 'command using CMD as the tool prefix'
 t() {
@@ -184,6 +185,18 @@ t sed-long-opts2   "CMD sed --regexp-extended --silent 's/(y)/<\1>/p' l3"
 t sed-y-escape     "CMD sed 'N;y/\n/,/' ab"
 t sed-nofile-rc    "CMD sed p nofile.txt ab"
 t file-mz          "CMD file mz.bin"
+# ---- round 5: diff -y (side by side)
+t diff-y           "CMD diff -y sl sr"
+t diff-y-W40       "CMD diff -y -W 40 sl sr"
+t diff-yW50        "CMD diff -yW 50 sl sr"
+t diff-y-suppress  "CMD diff -y --suppress-common-lines sl sr"
+t diff-y-leftcol   "CMD diff -y --left-column sl sr"
+t diff-y-tabs      "CMD diff -y -W 30 st1 st2"
+t diff-y-expand    "CMD diff -y -t -W 30 st1 st2"
+t diff-y-noeol     "CMD diff -y e1 e2; CMD diff -y e2 e1"
+t diff-y-devnull   "CMD diff -y sl /dev/null; CMD diff -y /dev/null sr"
+t diff-y-same      "CMD diff -y sl sl"
+t diff-y-icase     "CMD diff -y -i sl sr"
 echo "PASS=$pass FAIL=$fail  (dir $D)"
 
 # Exit non-zero on failures (for CI); keep the temp dir only when something failed.

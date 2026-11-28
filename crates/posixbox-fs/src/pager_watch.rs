@@ -567,7 +567,9 @@ pub fn run_watch(args: &[String]) -> AppResult {
 
     'watch_loop: loop {
         let output = if exec_direct {
-            Command::new(&cmd_parts[0]).args(&cmd_parts[1..]).output()
+            Command::new(posixbox_common::resolve_command(&cmd_parts[0]))
+                .args(&cmd_parts[1..])
+                .output()
         } else {
             Command::new("cmd").arg("/C").arg(&cmd_display).output()
         };

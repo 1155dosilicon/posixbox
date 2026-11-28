@@ -1,0 +1,71 @@
+name: Release
+
+# Push a tag like v0.1.0 to build, verify and publish a GitHub Release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Tag matches Cargo version
+        shell: bash
+        run: |
+          ver=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          [ "v$ver" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME != Cargo version v$ver"; exit 1; }
+
+      - name: Test
+        run: cargo test
+
+      - name: Build
+        run: cargo build --release
+
+      - name: GNU differential tests
+        shell: bash
+        run: |
+          bash tests-gnu/difftest.sh "$PWD/target/release/posixbox.exe"
+          bash tests-gnu/hidden2.sh "$PWD/target/release/posixbox.exe"
+
+      - name: Binary imports only Windows system DLLs
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $deps = & $dumpbin.FullName /nologo /dependents target\release\posixbox.exe |
+            Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim().ToLower() }
+          "Imports: $($deps -join ', ')"
+          $bad = $deps | Where-Object { $_ -match 'vcruntime|msvcp|ucrtbase|^api-ms-win-crt' }
+          if ($bad) { throw "Non-system runtime dependency: $($bad -join ', ')" }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target\release\posixbox.exe dist\
+          $h = (Get-FileHash -Algorithm SHA256 dist\posixbox.exe).Hash.ToLower()
+          "$h  posixbox.exe" | Set-Content -NoNewline -Encoding ascii dist\posixbox.exe.sha256
+          Compress-Archive -Path dist\posixbox.exe, README.md, LICENSE -DestinationPath "dist\posixbox-$env:GITHUB_REF_NAME-windows-x86_64.zip"
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Windows x86_64, binário único sem dependências externas.
+
+          Instalação (PowerShell):
+          \`\`\`powershell
+          irm https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install.ps1 | iex
+          \`\`\`
+          Ou baixe \`posixbox.exe\` e rode \`.\\posixbox.exe install\`. Confira o SHA-256 em \`posixbox.exe.sha256\`."
+          gh release create "$GITHUB_REF_NAME" dist/* --title "posixbox $GITHUB_REF_NAME" --notes "$notes" --verify-tag

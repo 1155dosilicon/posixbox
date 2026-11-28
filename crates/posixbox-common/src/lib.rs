@@ -401,6 +401,22 @@ pub fn format_bytes_human(bytes: u64, binary: bool) -> String {
     }
 }
 
+/// Resolves a command name the way POSIX `execvp` does: a bare name is looked up
+/// in `PATH` order (with `PATHEXT`); anything containing a path separator is used
+/// as given. Windows' own `CreateProcess` search (used by `std::process::Command`)
+/// checks System32 *before* `PATH`, so `timeout 5 bash` would otherwise run the WSL
+/// launcher `System32\bash.exe`, and `timeout 5 find` the DOS `find.exe`, even when
+/// the user's `PATH` puts other tools first. Falls back to the bare name.
+pub fn resolve_command(name: &str) -> std::ffi::OsString {
+    if name.contains(['/', '\\', ':']) {
+        return name.into();
+    }
+    match find_in_path(name).into_iter().next() {
+        Some(p) => p.into_os_string(),
+        None => name.into(),
+    }
+}
+
 /// Search `PATH` for executables matching `name` (using `PATHEXT` on Windows).
 pub fn find_in_path(name: &str) -> Vec<PathBuf> {
     let mut results = Vec::new();

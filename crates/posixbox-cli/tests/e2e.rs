@@ -1211,3 +1211,30 @@ fn column_table_right_alignment() {
     let (_, out, _) = run_with_stdin(&["column", "-t", "-N", "A,B", "-R", "B"], input);
     assert_eq!(out, "A     B\na     1\nbb   22\nccc   3\n");
 }
+
+#[test]
+fn spawned_commands_follow_path_order_like_execvp() {
+    // A `whoami.cmd` earlier in PATH must win over System32\whoami.exe, as in a
+    // POSIX shell; CreateProcess alone would pick System32 first.
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("whoami.cmd"),
+        "@echo fake-whoami-from-path\r\n",
+    )
+    .unwrap();
+    let system32 =
+        std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()) + r"\System32";
+    let path = format!("{};{}", dir.path().display(), system32);
+    for args in [vec!["timeout", "5", "whoami"], vec!["time", "whoami"]] {
+        let out = Command::new(posixbox_bin())
+            .args(&args)
+            .env("PATH", &path)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            stdout.contains("fake-whoami-from-path"),
+            "{args:?} did not use PATH order; stdout: {stdout}"
+        );
+    }
+}

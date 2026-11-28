@@ -1,0 +1,5 @@
+# Release binaries must run on a clean Windows without the Visual C++ redistributable:
+# link the C runtime statically for MSVC builds (CI / GitHub Releases).
+# The GNU target (llvm-mingw) only imports Windows system DLLs already.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

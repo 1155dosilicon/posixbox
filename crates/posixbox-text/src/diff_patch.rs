@@ -27,6 +27,14 @@ struct DiffOpts {
     color: bool,
     raw_opt_args: Vec<String>,
     report_identical: bool,
+    /// `-y`: side-by-side output (GNU sdiff layout).
+    side_by_side: bool,
+    /// `-W N`: total output width for `-y` (GNU default 130).
+    width: usize,
+    suppress_common: bool,
+    left_column: bool,
+    /// `-t`: expand tabs to spaces in the output.
+    expand_tabs: bool,
 }
 
 pub fn run_diff(args: &[String]) -> AppResult {
@@ -53,6 +61,11 @@ fn run_diff_inner(args: &[String]) -> AppResult {
         color: false,
         raw_opt_args: Vec::new(),
         report_identical: false,
+        side_by_side: false,
+        width: 130,
+        suppress_common: false,
+        left_column: false,
+        expand_tabs: false,
     };
     let mut color_mode = "never".to_string();
     let mut files = Vec::new();
@@ -105,6 +118,27 @@ fn run_diff_inner(args: &[String]) -> AppResult {
             } else if arg == "--context" {
                 opts.context = Some(3);
                 opts.unified = None;
+                opts.raw_opt_args.push(arg.clone());
+            } else if arg == "--side-by-side" {
+                opts.side_by_side = true;
+                opts.raw_opt_args.push(arg.clone());
+            } else if let Some(rest) = arg.strip_prefix("--width=") {
+                opts.width = rest.parse().context("invalid width")?;
+                opts.raw_opt_args.push(arg.clone());
+            } else if arg == "-W" || arg == "--width" {
+                opts.raw_opt_args.push(arg.clone());
+                i += 1;
+                let v = args.get(i).context("-W requires a width")?;
+                opts.width = v.parse().context("invalid width")?;
+                opts.raw_opt_args.push(v.clone());
+            } else if arg == "--suppress-common-lines" {
+                opts.suppress_common = true;
+                opts.raw_opt_args.push(arg.clone());
+            } else if arg == "--left-column" {
+                opts.left_column = true;
+                opts.raw_opt_args.push(arg.clone());
+            } else if arg == "--expand-tabs" {
+                opts.expand_tabs = true;
                 opts.raw_opt_args.push(arg.clone());
             } else if arg == "--report-identical-files" {
                 opts.report_identical = true;
@@ -188,6 +222,21 @@ fn run_diff_inner(args: &[String]) -> AppResult {
                         }
                         'q' => opts.brief = true,
                         's' => opts.report_identical = true,
+                        'y' => opts.side_by_side = true,
+                        't' => opts.expand_tabs = true,
+                        'W' => {
+                            let rest: String = chars[ci + 1..].iter().collect();
+                            let v = if rest.is_empty() {
+                                i += 1;
+                                let next = args.get(i).context("-W requires a width")?;
+                                opts.raw_opt_args.push(next.clone());
+                                next.clone()
+                            } else {
+                                rest
+                            };
+                            opts.width = v.parse().context("invalid width")?;
+                            break;
+                        }
                         'r' => opts.recursive = true,
                         'i' => opts.ignore_case = true,
                         'b' => opts.ignore_space_change = true,
@@ -386,6 +435,219 @@ fn diff_files(
     Ok(differs)
 }
 
+// ---------------------------------------------------------------------------
+// Side-by-side output (`diff -y`), following GNU diffutils' sdiff layout:
+// print_1sdiff_line / print_half_line / tab_from_to in src/side.c.
+// ---------------------------------------------------------------------------
+
+const SDIFF_TAB: usize = 8;
+const SDIFF_GUTTER_MIN: usize = 3;
+
+struct SdiffLayout {
+    half_width: usize,
+    column2_offset: usize,
+    expand_tabs: bool,
+}
+
+impl SdiffLayout {
+    fn new(width: usize, expand_tabs: bool) -> Self {
+        let t = if expand_tabs { 1 } else { SDIFF_TAB };
+        let off = (width + t + SDIFF_GUTTER_MIN) / (2 * t) * t;
+        let half_width = off
+            .saturating_sub(SDIFF_GUTTER_MIN)
+            .min(width.saturating_sub(off));
+        let column2_offset = if half_width < off { off } else { width };
+        Self {
+            half_width,
+            column2_offset,
+            expand_tabs,
+        }
+    }
+
+    /// Pads from column `from` to `to` (tabs where possible unless expanding).
+    fn tab_from_to(&self, out: &mut Vec<u8>, mut from: usize, to: usize) -> usize {
+        if !self.expand_tabs {
+            let mut tab = from + SDIFF_TAB - from % SDIFF_TAB;
+            while tab <= to {
+                out.push(b'\t');
+                from = tab;
+                tab += SDIFF_TAB;
+            }
+        }
+        while from < to {
+            out.push(b' ');
+            from += 1;
+        }
+        to
+    }
+
+    /// Prints one half of a line, clipped to `half_width` display columns.
+    /// Returns the output column reached (relative to the half's start).
+    fn print_half_line(&self, out: &mut Vec<u8>, line: &str, indent: usize) -> usize {
+        let bound = self.half_width;
+        let mut in_pos = 0usize;
+        let mut out_pos = 0usize;
+        for ch in line.chars() {
+            match ch {
+                '\n' => break,
+                '\t' => {
+                    let spaces = SDIFF_TAB - in_pos % SDIFF_TAB;
+                    if in_pos == out_pos {
+                        let mut tabstop = out_pos + spaces;
+                        if self.expand_tabs {
+                            tabstop = tabstop.min(bound);
+                            while out_pos < tabstop {
+                                out.push(b' ');
+                                out_pos += 1;
+                            }
+                        } else if tabstop < bound {
+                            out_pos = tabstop;
+                            out.push(b'\t');
+                        }
+                    }
+                    in_pos += spaces;
+                }
+                '\r' => {
+                    out.push(b'\r');
+                    self.tab_from_to(out, 0, indent);
+                    in_pos = 0;
+                    out_pos = 0;
+                }
+                _ => {
+                    let w = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
+                    if in_pos + w <= bound {
+                        let mut buf = [0u8; 4];
+                        out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+                        in_pos += w;
+                        out_pos = in_pos;
+                    } else {
+                        in_pos += w;
+                    }
+                }
+            }
+        }
+        out_pos
+    }
+
+    fn print_line(&self, out: &mut Vec<u8>, left: Option<&str>, sep: char, right: Option<&str>) {
+        let hw = self.half_width;
+        let c2o = self.column2_offset;
+        let mut col = 0;
+        let mut put_newline = false;
+        if let Some(l) = left {
+            put_newline |= l.ends_with('\n');
+            col = self.print_half_line(out, l, 0);
+        }
+        if sep != ' ' {
+            col = self.tab_from_to(out, col, (hw + c2o - 1) / 2) + 1;
+            let mut sep = sep;
+            if sep == '|' {
+                let right_nl = right.is_some_and(|r| r.ends_with('\n'));
+                if put_newline != right_nl {
+                    sep = if put_newline { '/' } else { '\\' };
+                }
+            }
+            let mut buf = [0u8; 4];
+            out.extend_from_slice(sep.encode_utf8(&mut buf).as_bytes());
+        }
+        if let Some(r) = right {
+            put_newline |= r.ends_with('\n');
+            if !r.starts_with('\n') {
+                col = self.tab_from_to(out, col, c2o);
+                self.print_half_line(out, r, col);
+            }
+        }
+        if put_newline {
+            out.push(b'\n');
+        }
+    }
+}
+
+/// Renders `diff -y`. Returns whether the inputs differ.
+fn render_side_by_side(s1: &str, s2: &str, opts: &DiffOpts, out: &mut Vec<u8>) -> Result<bool> {
+    let lines1: Vec<&str> = s1.split_inclusive('\n').collect();
+    let lines2: Vec<&str> = s2.split_inclusive('\n').collect();
+    // Compare normalized copies (-i/-b/-w) line for line so indices map back to the
+    // original lines, which are what gets printed.
+    // A final line without '\n' is a different line from the same text with one
+    // (GNU marks the pair with '/' or '\'), so keep that distinction in the key.
+    let norm = |lines: &[&str]| -> String {
+        lines
+            .iter()
+            .map(|l| {
+                let eol = if l.ends_with('\n') { "" } else { "\u{1}" };
+                format!("{}{eol}\n", normalize_line_for_cmp(l, opts))
+            })
+            .collect()
+    };
+    let (c1, c2) = (norm(&lines1), norm(&lines2));
+    let diff = TextDiff::from_lines(&c1, &c2);
+    let layout = SdiffLayout::new(opts.width, opts.expand_tabs);
+    let mut differs = false;
+
+    for op in diff.ops() {
+        match *op {
+            DiffOp::Equal {
+                old_index,
+                new_index,
+                len,
+            } => {
+                if opts.suppress_common {
+                    continue;
+                }
+                for k in 0..len {
+                    let l = lines1[old_index + k];
+                    if opts.left_column {
+                        layout.print_line(out, Some(l), '(', None);
+                    } else {
+                        layout.print_line(out, Some(l), ' ', Some(lines2[new_index + k]));
+                    }
+                }
+            }
+            DiffOp::Delete {
+                old_index, old_len, ..
+            } => {
+                differs = true;
+                for l in &lines1[old_index..old_index + old_len] {
+                    layout.print_line(out, Some(l), '<', None);
+                }
+            }
+            DiffOp::Insert {
+                new_index, new_len, ..
+            } => {
+                differs = true;
+                for r in &lines2[new_index..new_index + new_len] {
+                    layout.print_line(out, None, '>', Some(r));
+                }
+            }
+            DiffOp::Replace {
+                old_index,
+                old_len,
+                new_index,
+                new_len,
+            } => {
+                differs = true;
+                let paired = old_len.min(new_len);
+                for k in 0..paired {
+                    layout.print_line(
+                        out,
+                        Some(lines1[old_index + k]),
+                        '|',
+                        Some(lines2[new_index + k]),
+                    );
+                }
+                for l in &lines1[old_index + paired..old_index + old_len] {
+                    layout.print_line(out, Some(l), '<', None);
+                }
+                for r in &lines2[new_index + paired..new_index + new_len] {
+                    layout.print_line(out, None, '>', Some(r));
+                }
+            }
+        }
+    }
+    Ok(differs)
+}
+
 fn diff_files_impl(
     path1: &str,
     path2: &str,
@@ -408,6 +670,23 @@ fn diff_files_impl(
 
     let s1 = String::from_utf8_lossy(&b1).replace("\r\n", "\n");
     let s2 = String::from_utf8_lossy(&b2).replace("\r\n", "\n");
+
+    if opts.side_by_side && !opts.brief {
+        let mut rendered = Vec::new();
+        let differs = render_side_by_side(&s1, &s2, opts, &mut rendered)?;
+        if from_dir && differs {
+            if opts.raw_opt_args.is_empty() {
+                writeln!(out, "diff {path1} {path2}")?;
+            } else {
+                writeln!(out, "diff {} {path1} {path2}", opts.raw_opt_args.join(" "))?;
+            }
+        }
+        // In recursive mode identical files stay silent; a top-level -y always prints.
+        if differs || !from_dir {
+            out.write_all(&rendered)?;
+        }
+        return Ok(differs);
+    }
 
     let use_norm = opts.ignore_case
         || opts.ignore_all_space
@@ -1102,6 +1381,11 @@ mod tests {
             color: false,
             raw_opt_args: Vec::new(),
             report_identical: false,
+            side_by_side: false,
+            width: 130,
+            suppress_common: false,
+            left_column: false,
+            expand_tabs: false,
         };
         let mut buf = Vec::new();
         let changed = diff_files(
@@ -1166,6 +1450,11 @@ mod tests {
             color: false,
             raw_opt_args: Vec::new(),
             report_identical: false,
+            side_by_side: false,
+            width: 130,
+            suppress_common: false,
+            left_column: false,
+            expand_tabs: false,
         };
         let mut buf = Vec::new();
         assert!(diff_files(

@@ -1652,7 +1652,7 @@ impl RecordReader {
 }
 
 fn spawn_shell_pipe(cmd: &str) -> io::Result<(Child, BufReader<ChildStdout>)> {
-    let spawn_res = Command::new("sh")
+    let spawn_res = Command::new(posixbox_common::resolve_command("sh"))
         .arg("-c")
         .arg(cmd)
         .stdin(Stdio::null())
@@ -1676,7 +1676,7 @@ fn spawn_shell_pipe(cmd: &str) -> io::Result<(Child, BufReader<ChildStdout>)> {
 }
 
 fn spawn_shell_out_pipe(cmd: &str) -> io::Result<(Child, ChildStdin)> {
-    let spawn_res = Command::new("sh")
+    let spawn_res = Command::new(posixbox_common::resolve_command("sh"))
         .arg("-c")
         .arg(cmd)
         .stdin(Stdio::piped())
@@ -1702,7 +1702,7 @@ fn spawn_shell_out_pipe(cmd: &str) -> io::Result<(Child, ChildStdin)> {
 }
 
 fn run_shell_command(cmd: &str) -> io::Result<i32> {
-    let status = Command::new("sh")
+    let status = Command::new(posixbox_common::resolve_command("sh"))
         .arg("-c")
         .arg(cmd)
         .stdin(Stdio::inherit())

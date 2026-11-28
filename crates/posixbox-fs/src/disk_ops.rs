@@ -780,7 +780,7 @@ pub fn run_time(args: &[String]) -> AppResult {
     let cmd_args = &args[pos + 1..];
 
     let start = Instant::now();
-    let mut child = Command::new(cmd_name)
+    let mut child = Command::new(posixbox_common::resolve_command(cmd_name))
         .args(cmd_args)
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())

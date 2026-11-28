@@ -1314,7 +1314,7 @@ fn run_with_job_timeout(
     };
     use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
-    let spawned = Command::new(cmd_name)
+    let spawned = Command::new(posixbox_common::resolve_command(cmd_name))
         .args(cmd_args)
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
