@@ -427,7 +427,7 @@ pub fn cmd_init(shell: &str, dir: Option<PathBuf>) -> AppResult {
         "powershell" | "pwsh" | "ps" => {
             println!(
                 r#"# winbox interactive shell integration for PowerShell 5.1 & PowerShell 7+
-# Add this output to your $PROFILE (or run: winbox init powershell | Invoke-Expression)
+# Add this output to your $PROFILE (or run: winbox init powershell | Out-String | Invoke-Expression)
 
 $__winboxBin = '{dir_str}'
 if ((Test-Path $__winboxBin) -and -not (($env:PATH -split ';') | Select-Object -First 1 | Where-Object {{ $_ -ieq $__winboxBin }})) {{
