@@ -633,7 +633,10 @@ fn register_uninstall_entry(install_dir: &Path, target_exe: &Path, version: &str
         key.set_value("DisplayVersion", &version)?;
         key.set_value("Publisher", &"1155dosilicon")?;
         key.set_value("DisplayIcon", &format!("\"{exe_str}\",0"))?;
-        key.set_value("InstallLocation", &install_location.to_string_lossy().as_ref())?;
+        key.set_value(
+            "InstallLocation",
+            &install_location.to_string_lossy().as_ref(),
+        )?;
         key.set_value("UninstallString", &format!("\"{exe_str}\" uninstall"))?;
         key.set_value("NoModify", &1u32)?;
         key.set_value("NoRepair", &1u32)?;
