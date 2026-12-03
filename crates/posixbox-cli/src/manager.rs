@@ -213,6 +213,7 @@ pub fn cmd_install(opts: InstallOptions) -> AppResult {
 
     if !opts.no_path {
         add_to_user_path(&install_dir)?;
+        register_uninstall_entry(&install_dir, &target_exe, &manifest.version)?;
     }
 
     println!(
@@ -300,6 +301,7 @@ pub fn cmd_uninstall(dir: Option<PathBuf>, no_path: bool) -> AppResult {
 
     if !no_path {
         remove_from_user_path(&install_dir)?;
+        unregister_uninstall_entry()?;
     }
 
     println!(
@@ -604,6 +606,59 @@ fn write_user_path(
             },
         )
         .context("failed to update HKCU\\Environment\\Path")
+}
+
+#[cfg(windows)]
+const UNINSTALL_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\posixbox";
+
+fn register_uninstall_entry(install_dir: &Path, target_exe: &Path, version: &str) -> Result<()> {
+    #[cfg(windows)]
+    {
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
+
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let (key, _) = hkcu
+            .create_subkey(UNINSTALL_SUBKEY)
+            .context("failed to open HKCU Uninstall registry key")?;
+        let install_location = install_dir
+            .parent()
+            .filter(|p| {
+                install_dir.file_name().is_some_and(|n| n == "bin")
+                    && p.file_name().is_some_and(|n| n == "posixbox")
+            })
+            .unwrap_or(install_dir);
+        let exe_str = target_exe.to_string_lossy();
+        key.set_value("DisplayName", &"posixbox")?;
+        key.set_value("DisplayVersion", &version)?;
+        key.set_value("Publisher", &"1155dosilicon")?;
+        key.set_value("DisplayIcon", &format!("\"{exe_str}\",0"))?;
+        key.set_value("InstallLocation", &install_location.to_string_lossy().as_ref())?;
+        key.set_value("UninstallString", &format!("\"{exe_str}\" uninstall"))?;
+        key.set_value("NoModify", &1u32)?;
+        key.set_value("NoRepair", &1u32)?;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (install_dir, target_exe, version);
+    }
+    Ok(())
+}
+
+fn unregister_uninstall_entry() -> Result<()> {
+    #[cfg(windows)]
+    {
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
+
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        if let Err(e) = hkcu.delete_subkey_all(UNINSTALL_SUBKEY) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                return Err(e).context("failed to remove HKCU Uninstall registry key");
+            }
+        }
+    }
+    Ok(())
 }
 
 fn remove_from_user_path(dir: &Path) -> Result<()> {

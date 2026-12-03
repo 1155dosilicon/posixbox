@@ -22,5 +22,8 @@ posixbox-text.workspace = true
 windows-sys.workspace = true
 winreg.workspace = true
 
+[build-dependencies]
+winresource = "0.1.34"
+
 [dev-dependencies]
 tempfile.workspace = true
